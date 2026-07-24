@@ -237,3 +237,63 @@
 .login-hint-divider {
   color: var(--border);
 }
+
+/* Sign In / Sign Up toggle tabs */
+.login-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 20px;
+  background: var(--surface-2);
+  border-radius: 10px;
+}
+
+.login-tab {
+  flex: 1;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.login-tab:hover {
+  color: var(--text);
+}
+
+.login-tab-active {
+  background: var(--surface);
+  color: var(--blue-dark);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.login-optional {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Footer switch link */
+.login-switch {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.login-switch-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue-dark);
+  cursor: pointer;
+}
+
+.login-switch-link:hover {
+  text-decoration: underline;
+}

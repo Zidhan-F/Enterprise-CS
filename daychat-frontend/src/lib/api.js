@@ -49,6 +49,15 @@ export function loginAPI(username, password) {
   })
 }
 
+// POST /api/auth/signup { username, password, name, email } -> { token, user }
+// Registers a new customer account and returns a token (auto-login).
+export function signupAPI({ username, password, name, email }) {
+  return request('/auth/signup', {
+    method: 'POST',
+    body: JSON.stringify({ username, password, name, email }),
+  })
+}
+
 // GET /api/auth/me -> AuthClaims
 export function checkAuthAPI() {
   return request('/auth/me')

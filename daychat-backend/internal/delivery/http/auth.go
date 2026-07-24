@@ -7,11 +7,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"daychat-cs/internal/models"
 	"daychat-cs/internal/store"
 )
 
@@ -47,6 +49,7 @@ func NewAuthHandler(st store.Store, secret string) *AuthHandler {
 // Register wires the auth routes.
 func (a *AuthHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/login", a.handleLogin)
+	mux.HandleFunc("POST /api/auth/signup", a.handleSignup)
 	mux.HandleFunc("GET /api/auth/me", a.handleMe)
 }
 
@@ -94,6 +97,86 @@ func (a *AuthHandler) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"token": token,
+		"user":  claims,
+	})
+}
+
+// signupRequest is the expected JSON body for POST /api/auth/signup.
+type signupRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+}
+
+// handleSignup registers a new customer account and returns a signed token so
+// the client is logged in immediately after signing up. Only customer accounts
+// can be created through public signup; agent accounts are provisioned
+// separately.
+func (a *AuthHandler) handleSignup(w http.ResponseWriter, r *http.Request) {
+	var req signupRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	req.Username = strings.TrimSpace(req.Username)
+	req.Name = strings.TrimSpace(req.Name)
+	req.Email = strings.TrimSpace(req.Email)
+
+	if req.Username == "" || strings.TrimSpace(req.Password) == "" {
+		writeError(w, http.StatusBadRequest, "username and password are required")
+		return
+	}
+	if len(req.Password) < 6 {
+		writeError(w, http.StatusBadRequest, "password must be at least 6 characters")
+		return
+	}
+	if req.Name == "" {
+		req.Name = req.Username
+	}
+
+	// Create the underlying customer user record first.
+	user, err := a.store.CreateUser(req.Name, req.Email)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to create user")
+		return
+	}
+
+	// Create the auth account (role customer) linked to the user.
+	account, err := a.store.CreateAuthAccount(models.AuthAccount{
+		Username:     req.Username,
+		PasswordHash: store.HashPassword(req.Password),
+		Role:         "customer",
+		EntityID:     user.ID,
+		Name:         req.Name,
+	})
+	if err != nil {
+		if errors.Is(err, store.ErrDuplicateUsername) {
+			writeError(w, http.StatusConflict, "username already taken")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to create account")
+		return
+	}
+
+	claims := AuthClaims{
+		AccountID: account.ID,
+		Username:  account.Username,
+		Role:      account.Role,
+		EntityID:  account.EntityID,
+		Name:      account.Name,
+		ExpiresAt: time.Now().Add(tokenTTL).Unix(),
+	}
+
+	token, err := a.signToken(claims)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to create token")
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, map[string]interface{}{
 		"token": token,
 		"user":  claims,
 	})
