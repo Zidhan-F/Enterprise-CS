@@ -1,0 +1,17 @@
+$kind: http-request
+name: Upload Image
+method: POST
+url: '{{baseUrl}}/api/upload'
+order: 7000
+body:
+  type: formdata
+  content:
+    - key: file
+      type: file
+      src: ''
+      description: 'Attach an image file to upload (select a file in the Postman UI).'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("status 200 or 201", () => pm.expect([200, 201]).to.include(pm.response.code));

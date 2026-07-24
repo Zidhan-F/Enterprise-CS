@@ -1,0 +1,20 @@
+$kind: websocket-request
+name: Chat WebSocket (Customer)
+url: '{{wsUrl}}?role=customer'
+order: 8000
+queryParams:
+  - key: role
+    value: customer
+    description: |-
+      Customer WebSocket channel for DAYChat CS.
+
+      After connecting, send these JSON frames (in order):
+
+      1) init:
+      {"type":"init","payload":{"role":"customer","conversationId":"{{conversationId}}"}}
+
+      2) text message:
+      {"type":"message","conversationId":"{{conversationId}}","payload":{"messageType":"text","text":"Halo, saya butuh bantuan"}}
+
+      3) handoff trigger:
+      {"type":"message","conversationId":"{{conversationId}}","payload":{"messageType":"text","text":"Saya mau bicara dengan agen"}}

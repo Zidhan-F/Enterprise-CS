@@ -1,0 +1,21 @@
+$kind: http-request
+name: Assign Agent (Handoff)
+method: POST
+url: '{{baseUrl}}/api/conversations/{{conversationId}}/assign'
+order: 6000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "agentId": "{{agentId}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("status 200", () => pm.response.to.have.status(200));
+      const json = pm.response.json();
+      pm.test("status is agent_active", () => pm.expect(json.status).to.eql('agent_active'));

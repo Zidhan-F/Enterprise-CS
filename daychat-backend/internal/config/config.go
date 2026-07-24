@@ -1,0 +1,49 @@
+// Package config loads runtime configuration from environment variables with
+// sensible development defaults.
+package config
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"os"
+)
+
+// Config holds the application's runtime settings.
+type Config struct {
+	// Port is the TCP port the HTTP server listens on.
+	Port string
+	// AllowedOrigin is the CORS origin permitted to call the API and the
+	// websocket endpoint (the local frontend dev server by default).
+	AllowedOrigin string
+	// TokenSecret is the HMAC-SHA256 key used to sign auth tokens.
+	TokenSecret string
+}
+
+// Load reads configuration from the environment, applying defaults where a
+// variable is unset or empty.
+func Load() Config {
+	return Config{
+		Port:          getEnv("PORT", "8080"),
+		AllowedOrigin: getEnv("ALLOWED_ORIGIN", "http://localhost:5173"),
+		TokenSecret:   getEnv("TOKEN_SECRET", randomSecret()),
+	}
+}
+
+// getEnv returns the value of the environment variable named key, or def if it
+// is unset or empty.
+func getEnv(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+// randomSecret generates a random 32-byte hex string for development use.
+func randomSecret() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "daychat-dev-secret-change-me"
+	}
+	return hex.EncodeToString(b)
+}
+

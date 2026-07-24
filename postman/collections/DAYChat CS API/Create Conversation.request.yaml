@@ -1,0 +1,26 @@
+$kind: http-request
+name: Create Conversation
+method: POST
+url: '{{baseUrl}}/api/conversations'
+order: 3000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Zidhan",
+      "email": "zidhan@example.com"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("status 200 or 201", () => pm.expect([200, 201]).to.include(pm.response.code));
+      const json = pm.response.json();
+      const id = (json.conversation && json.conversation.id) || json.id;
+      pm.test("conversation id present", () => pm.expect(id).to.exist);
+      if (id) {
+        pm.collectionVariables.set('conversationId', id);
+      }

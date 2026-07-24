@@ -1,0 +1,223 @@
+// Package http — auth.go provides login, token validation, and middleware.
+package http
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"daychat-cs/internal/store"
+)
+
+// tokenTTL is how long a token is valid.
+const tokenTTL = 24 * time.Hour
+
+// contextKey is used to store auth claims in the request context.
+type contextKey string
+
+const claimsKey contextKey = "auth_claims"
+
+// AuthClaims are the values encoded in every signed token.
+type AuthClaims struct {
+	AccountID string `json:"accountId"`
+	Username  string `json:"username"`
+	Role      string `json:"role"`
+	EntityID  string `json:"entityId"`
+	Name      string `json:"name"`
+	ExpiresAt int64  `json:"exp"`
+}
+
+// AuthHandler bundles auth-specific dependencies.
+type AuthHandler struct {
+	store  store.Store
+	secret string
+}
+
+// NewAuthHandler constructs an AuthHandler.
+func NewAuthHandler(st store.Store, secret string) *AuthHandler {
+	return &AuthHandler{store: st, secret: secret}
+}
+
+// Register wires the auth routes.
+func (a *AuthHandler) Register(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/auth/login", a.handleLogin)
+	mux.HandleFunc("GET /api/auth/me", a.handleMe)
+}
+
+// loginRequest is the expected JSON body for POST /api/auth/login.
+type loginRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// handleLogin validates credentials and returns a signed token.
+func (a *AuthHandler) handleLogin(w http.ResponseWriter, r *http.Request) {
+	var req loginRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if strings.TrimSpace(req.Username) == "" || strings.TrimSpace(req.Password) == "" {
+		writeError(w, http.StatusBadRequest, "username and password are required")
+		return
+	}
+
+	acct, err := a.store.GetAuthAccount(req.Username)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "invalid username or password")
+		return
+	}
+	if !store.CheckPassword(req.Password, acct.PasswordHash) {
+		writeError(w, http.StatusUnauthorized, "invalid username or password")
+		return
+	}
+
+	claims := AuthClaims{
+		AccountID: acct.ID,
+		Username:  acct.Username,
+		Role:      acct.Role,
+		EntityID:  acct.EntityID,
+		Name:      acct.Name,
+		ExpiresAt: time.Now().Add(tokenTTL).Unix(),
+	}
+
+	token, err := a.signToken(claims)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to create token")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"token": token,
+		"user":  claims,
+	})
+}
+
+// handleMe returns the authenticated user's claims.
+func (a *AuthHandler) handleMe(w http.ResponseWriter, r *http.Request) {
+	claims := GetClaims(r)
+	if claims == nil {
+		writeError(w, http.StatusUnauthorized, "not authenticated")
+		return
+	}
+	writeJSON(w, http.StatusOK, claims)
+}
+
+// AuthMiddleware validates the Authorization header and injects claims into the
+// request context. Unauthenticated requests receive a 401 response.
+func (a *AuthHandler) AuthMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token := extractBearerToken(r)
+		if token == "" {
+			writeError(w, http.StatusUnauthorized, "missing authorization token")
+			return
+		}
+
+		claims, err := a.validateToken(token)
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, "invalid or expired token")
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), claimsKey, claims)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// RoleMiddleware ensures the authenticated user has the required role.
+func RoleMiddleware(role string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims := GetClaims(r)
+		if claims == nil {
+			writeError(w, http.StatusUnauthorized, "not authenticated")
+			return
+		}
+		if claims.Role != role {
+			writeError(w, http.StatusForbidden, "insufficient permissions")
+			return
+		}
+		next(w, r)
+	}
+}
+
+// GetClaims extracts AuthClaims from the request context.
+func GetClaims(r *http.Request) *AuthClaims {
+	if v, ok := r.Context().Value(claimsKey).(*AuthClaims); ok {
+		return v
+	}
+	return nil
+}
+
+// ValidateTokenString is exported for use by the WebSocket upgrade handler.
+func (a *AuthHandler) ValidateTokenString(token string) (*AuthClaims, error) {
+	return a.validateToken(token)
+}
+
+// --- token signing / validation ---
+
+// signToken creates an HMAC-SHA256 signed token string.
+// Format: base64(json_claims).signature
+func (a *AuthHandler) signToken(claims AuthClaims) (string, error) {
+	payload, err := json.Marshal(claims)
+	if err != nil {
+		return "", err
+	}
+	payloadHex := hex.EncodeToString(payload)
+	sig := a.hmacSign(payloadHex)
+	return payloadHex + "." + sig, nil
+}
+
+// validateToken parses and validates a signed token string.
+func (a *AuthHandler) validateToken(token string) (*AuthClaims, error) {
+	parts := strings.SplitN(token, ".", 2)
+	if len(parts) != 2 {
+		return nil, fmt.Errorf("malformed token")
+	}
+	payloadHex, sig := parts[0], parts[1]
+
+	// Verify signature.
+	expectedSig := a.hmacSign(payloadHex)
+	if !hmac.Equal([]byte(sig), []byte(expectedSig)) {
+		return nil, fmt.Errorf("invalid signature")
+	}
+
+	// Decode payload.
+	payloadBytes, err := hex.DecodeString(payloadHex)
+	if err != nil {
+		return nil, fmt.Errorf("invalid payload encoding")
+	}
+
+	var claims AuthClaims
+	if err := json.Unmarshal(payloadBytes, &claims); err != nil {
+		return nil, fmt.Errorf("invalid payload")
+	}
+
+	// Check expiry.
+	if time.Now().Unix() > claims.ExpiresAt {
+		return nil, fmt.Errorf("token expired")
+	}
+
+	return &claims, nil
+}
+
+// hmacSign creates an HMAC-SHA256 signature of the data.
+func (a *AuthHandler) hmacSign(data string) string {
+	mac := hmac.New(sha256.New, []byte(a.secret))
+	mac.Write([]byte(data))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// extractBearerToken extracts a bearer token from the Authorization header.
+func extractBearerToken(r *http.Request) string {
+	auth := r.Header.Get("Authorization")
+	if strings.HasPrefix(auth, "Bearer ") {
+		return strings.TrimPrefix(auth, "Bearer ")
+	}
+	return ""
+}

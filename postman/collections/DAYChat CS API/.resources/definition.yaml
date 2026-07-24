@@ -1,0 +1,26 @@
+$kind: collection
+name: DAYChat CS API
+description: |-
+  DAYChat CS is a customer-service chat API. This collection covers health checks,
+  agent listing, conversation lifecycle, message retrieval, agent handoff, and image
+  upload.
+
+  Requests are ordered to run top-to-bottom. Earlier requests capture values
+  (agentId, conversationId) into collection variables that later requests reuse:
+    - "List Agents" sets {{agentId}}
+    - "Create Conversation" sets {{conversationId}}
+
+  WebSocket (Customer) — connect to: {{wsUrl}}?role=customer
+  Send these JSON frames:
+    - init:            {"type":"init","payload":{"role":"customer","conversationId":"{{conversationId}}"}}
+    - text message:    {"type":"message","conversationId":"{{conversationId}}","payload":{"messageType":"text","text":"Halo, saya butuh bantuan"}}
+    - handoff trigger: {"type":"message","conversationId":"{{conversationId}}","payload":{"messageType":"text","text":"Saya mau bicara dengan agen"}}
+variables:
+  - key: baseUrl
+    value: 'http://localhost:8080'
+  - key: wsUrl
+    value: 'ws://localhost:8080/ws'
+  - key: conversationId
+    value: ''
+  - key: agentId
+    value: ''
