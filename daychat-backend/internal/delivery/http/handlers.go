@@ -556,7 +556,10 @@ func (h *Handler) handleAISummarize(w http.ResponseWriter, r *http.Request) {
 			var sb strings.Builder
 			for _, m := range msgs {
 				if text, ok := m.Payload["text"].(string); ok {
-					sb.WriteString(m.SenderType + ": " + text + "\n")
+					sb.WriteString(m.SenderType)
+					sb.WriteString(": ")
+					sb.WriteString(text)
+					sb.WriteString("\n")
 				}
 			}
 			chatText = sb.String()
