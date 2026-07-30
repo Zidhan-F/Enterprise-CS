@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -50,6 +51,7 @@ func NewAuthHandler(st store.Store, secret string) *AuthHandler {
 func (a *AuthHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/login", a.handleLogin)
 	mux.HandleFunc("POST /api/auth/signup", a.handleSignup)
+	mux.HandleFunc("POST /api/auth/google", a.handleGoogleAuth)
 	mux.HandleFunc("GET /api/auth/me", a.handleMe)
 }
 
@@ -177,6 +179,105 @@ func (a *AuthHandler) handleSignup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusCreated, map[string]interface{}{
+		"token": token,
+		"user":  claims,
+	})
+}
+
+// googleAuthRequest is the JSON body for POST /api/auth/google.
+type googleAuthRequest struct {
+	Credential string `json:"credential"`
+	Email      string `json:"email,omitempty"`
+	Name       string `json:"name,omitempty"`
+	GoogleID   string `json:"googleId,omitempty"`
+}
+
+// handleGoogleAuth authenticates or registers a customer via Google OAuth.
+func (a *AuthHandler) handleGoogleAuth(w http.ResponseWriter, r *http.Request) {
+	var req googleAuthRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	email := strings.TrimSpace(req.Email)
+	name := strings.TrimSpace(req.Name)
+
+	if email == "" && req.Credential != "" {
+		parts := strings.Split(req.Credential, ".")
+		if len(parts) >= 2 {
+			// Pad base64 string if needed
+			seg := parts[1]
+			if l := len(seg) % 4; l > 0 {
+				seg += strings.Repeat("=", 4-l)
+			}
+			payloadBytes, err := base64.URLEncoding.DecodeString(seg)
+			if err == nil {
+				var googleClaims struct {
+					Email string `json:"email"`
+					Name  string `json:"name"`
+				}
+				if json.Unmarshal(payloadBytes, &googleClaims) == nil {
+					if googleClaims.Email != "" {
+						email = googleClaims.Email
+					}
+					if googleClaims.Name != "" {
+						name = googleClaims.Name
+					}
+				}
+			}
+		}
+	}
+
+	if email == "" {
+		writeError(w, http.StatusBadRequest, "google email is required")
+		return
+	}
+	if name == "" {
+		name = strings.Split(email, "@")[0]
+	}
+
+	acct, err := a.store.GetAuthAccount(email)
+	if err != nil {
+		user, err := a.store.CreateUser(name, email)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to create user")
+			return
+		}
+		newAcct, err := a.store.CreateAuthAccount(models.AuthAccount{
+			Username:     email,
+			PasswordHash: store.HashPassword(store.NewID()),
+			Role:         "customer",
+			EntityID:     user.ID,
+			Name:         name,
+		})
+		if err != nil && !errors.Is(err, store.ErrDuplicateUsername) {
+			writeError(w, http.StatusInternalServerError, "failed to create auth account")
+			return
+		}
+		if err == nil {
+			acct = newAcct
+		} else {
+			acct, _ = a.store.GetAuthAccount(email)
+		}
+	}
+
+	claims := AuthClaims{
+		AccountID: acct.ID,
+		Username:  acct.Username,
+		Role:      acct.Role,
+		EntityID:  acct.EntityID,
+		Name:      acct.Name,
+		ExpiresAt: time.Now().Add(tokenTTL).Unix(),
+	}
+
+	token, err := a.signToken(claims)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to create token")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"token": token,
 		"user":  claims,
 	})

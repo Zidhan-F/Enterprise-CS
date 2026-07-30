@@ -17,15 +17,23 @@ type Config struct {
 	AllowedOrigin string
 	// TokenSecret is the HMAC-SHA256 key used to sign auth tokens.
 	TokenSecret string
+	// DatabaseURL is the PostgreSQL connection string. If empty, MemoryStore is used.
+	DatabaseURL string
+	// GoogleClientSecret & GoogleClientID for OAuth verification
+	GoogleClientSecret string
+	GoogleClientID     string
 }
 
 // Load reads configuration from the environment, applying defaults where a
 // variable is unset or empty.
 func Load() Config {
 	return Config{
-		Port:          getEnv("PORT", "8080"),
-		AllowedOrigin: getEnv("ALLOWED_ORIGIN", "http://localhost:5173"),
-		TokenSecret:   getEnv("TOKEN_SECRET", randomSecret()),
+		Port:               getEnv("PORT", "8080"),
+		AllowedOrigin:      getEnv("ALLOWED_ORIGIN", "http://localhost:5173"),
+		TokenSecret:        getEnv("TOKEN_SECRET", randomSecret()),
+		DatabaseURL:        getEnv("DATABASE_URL", "postgres://postgres:zidhan24@localhost:5432/daychat_db?sslmode=disable"),
+		GoogleClientSecret: getEnv("GOOGLE_CLIENT_SECRET", ""),
+		GoogleClientID:     getEnv("GOOGLE_CLIENT_ID", ""),
 	}
 }
 

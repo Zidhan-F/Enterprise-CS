@@ -3,7 +3,10 @@
 // should be handed off to a human agent.
 package bot
 
-import "strings"
+import (
+	"log"
+	"strings"
+)
 
 // Reply is the result of the bot processing an incoming user message.
 type Reply struct {
@@ -18,7 +21,7 @@ const (
 	greeting        = "Halo, selamat datang di layanan pelanggan kami. Ada yang bisa kami bantu?"
 	replyHours      = "Jam operasional kami adalah Senin sampai Jumat, pukul 09.00 hingga 17.00 WIB."
 	replyLocation   = "Kantor kami berlokasi di Jl. Sudirman No. 1, Jakarta Pusat, Indonesia."
-	replyPrice      = "Untuk informasi harga, silakan sebutkan produk atau layanan yang Anda maksud, dan kami akan bantu menjelaskan detailnya."
+	replyPrice      = "Berikut adalah informasi harga paket layanan Dayantra Business OS:\n\n• Paket Mingguan: Rp 150.000 / minggu\n• Paket Bulanan: Rp 450.000 / bulan\n• Paket Tahunan: Rp 4.500.000 / tahun (Hemat 2 bulan!)\n\nSemua paket sudah mencakup akses penuh ke fitur Customer Service Platform, integrasi Bot AI, dan Layanan Dukungan Agent. Silakan beri tahu kami jika Anda ingin mendaftar atau berlangganan."
 	replyRefund     = "Kebijakan pengembalian dana kami memungkinkan refund dalam 14 hari setelah pembelian dengan bukti transaksi yang valid."
 	replyHandoff    = "Baik, kami menghubungkan Anda dengan agen kami. Mohon tunggu sebentar."
 	replyNoMatch    = "Mohon maaf, kami belum sepenuhnya memahami pertanyaan Anda. Bisakah Anda menjelaskan lebih detail?"
@@ -27,6 +30,12 @@ const (
 
 // handoffKeywords trigger an immediate handoff when present in user text.
 var handoffKeywords = []string{"agen", "agent", "manusia", "human", "cs"}
+
+// greetingKeywords trigger the friendly welcome greeting response.
+var greetingKeywords = []string{
+	"hi", "halo", "hallo", "hello", "hey", "hei", "p", "ping",
+	"permisi", "pagi", "siang", "sore", "malam", "assalamu", "assalamualaikum",
+}
 
 // faqRules maps groups of keywords to a canned reply. Order matters only for
 // determinism; the first matching group wins.
@@ -41,37 +50,39 @@ var faqRules = []struct {
 }
 
 // Process evaluates an incoming user message and returns the bot's reply.
-//
-// Parameters:
-//   - text: the raw user message.
-//   - isFirstMessage: true if this is the first user message in the conversation.
-//   - priorMisses: number of previous consecutive messages the bot could not
-//     match to an FAQ (used to escalate after two misses).
-//
-// The returned Reply's Handoff flag signals the caller to move the
-// conversation to the queued state.
 func Process(text string, isFirstMessage bool, priorMisses int) Reply {
 	lower := strings.ToLower(strings.TrimSpace(text))
 
-	// 1. Explicit request for a human agent always wins.
+	// 1. Explicit request for a human agent: direct user to click ticket button.
 	if containsAny(lower, handoffKeywords) {
-		return Reply{Text: replyHandoff, Handoff: true}
+		return Reply{
+			Text:    "Untuk terhubung dengan Agen CS kami, silakan klik tombol **Hubungkan ke Agent CS** di bawah untuk membuat tiket bantuan dan memilih prioritas penanganan.",
+			Handoff: false,
+		}
 	}
 
-	// 2. First message in a conversation gets a professional greeting.
-	if isFirstMessage {
-		return Reply{Text: greeting, Handoff: false}
-	}
-
-	// 3. Keyword FAQ matching.
+	// 2. Keyword FAQ matching (evaluated BEFORE greeting check so quick options get exact answers).
 	for _, rule := range faqRules {
 		if containsAny(lower, rule.keywords) {
 			return Reply{Text: rule.reply, Handoff: false}
 		}
 	}
 
-	// 4. No FAQ match. Escalate if the bot has already missed at least once
-	//    before (i.e. this is the second consecutive miss).
+	// 3. Greeting keywords (hi, halo, hallo, etc.) or first message in a conversation.
+	if isFirstMessage || containsAnyWord(lower, greetingKeywords) {
+		return Reply{Text: greeting, Handoff: false}
+	}
+
+	// 4. AI Engine: Query NVIDIA NIM LLM (Llama 3.3 70B / DeepSeek R1 / Mistral / Qwen)
+	aiReply, err := QueryNvidiaLLM(text, "")
+	if err == nil && strings.TrimSpace(aiReply) != "" {
+		return Reply{Text: aiReply, Handoff: false}
+	}
+	if err != nil {
+		log.Printf("[BOT AI ERROR] Failed to query NVIDIA NIM API: %v", err)
+	}
+
+	// 5. Fallback escalation if AI service is unavailable after prior misses.
 	if priorMisses >= 1 {
 		return Reply{Text: replyNoMatchAlt + " " + replyHandoff, Handoff: true}
 	}
@@ -82,6 +93,25 @@ func Process(text string, isFirstMessage bool, priorMisses int) Reply {
 func containsAny(s string, subs []string) bool {
 	for _, sub := range subs {
 		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+// containsAnyWord reports whether s contains any of the keywords as a word token or multi-word phrase.
+func containsAnyWord(s string, keywords []string) bool {
+	fields := strings.Fields(s)
+	for _, field := range fields {
+		cleaned := strings.Trim(field, ".,!?~:;-_")
+		for _, kw := range keywords {
+			if cleaned == kw {
+				return true
+			}
+		}
+	}
+	for _, kw := range keywords {
+		if len(kw) > 3 && strings.Contains(s, kw) {
 			return true
 		}
 	}

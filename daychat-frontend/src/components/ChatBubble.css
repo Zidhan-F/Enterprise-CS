@@ -61,6 +61,27 @@
   box-shadow: var(--shadow-sm);
 }
 
+.bubble-ticket-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #1e40af;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.bubble-ticket-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #2563eb;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
 /* Incoming: bot / agent */
 .bubble-bot {
   background: var(--blue-soft);
@@ -118,3 +139,37 @@
   align-self: flex-end;
   margin-right: 4px;
 }
+
+/* Internal Note Style */
+.bubble-center {
+  justify-content: center;
+  width: 100%;
+}
+
+.bubble-col-internal {
+  align-items: center;
+  max-width: 90%;
+}
+
+.bubble-internal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #b45309;
+  background: #fef3c7;
+  padding: 3px 10px;
+  border-radius: 12px;
+  border: 1px solid #fde68a;
+  margin-bottom: 4px;
+}
+
+.bubble-internal {
+  background: #fffbeb;
+  color: #78350f;
+  border: 1px dashed #fcd34d;
+  border-radius: 12px;
+  font-size: 13.5px;
+}
+

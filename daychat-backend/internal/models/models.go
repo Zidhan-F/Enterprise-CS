@@ -49,12 +49,19 @@ const (
 // Conversation represents a chat thread between a user, the bot, and (optionally)
 // an agent. Maps to the "conversations" table.
 type Conversation struct {
-	ID        string    `json:"id"`
-	UserID    string    `json:"userId"`
-	AgentID   string    `json:"agentId,omitempty"`
-	Status    string    `json:"status"` // bot_active | queued | agent_active | resolved
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID        string     `json:"id"`
+	UserID    string     `json:"userId"`
+	AgentID   string     `json:"agentId,omitempty"`
+	Status    string     `json:"status"` // bot_active | queued | agent_active | resolved
+	Rating    int        `json:"rating,omitempty"`
+	Feedback  string     `json:"feedback,omitempty"`
+	RatedAt   *time.Time `json:"ratedAt,omitempty"`
+	Sentiment string     `json:"sentiment,omitempty"` // positive | neutral | frustrated | urgent
+	Category  string     `json:"category,omitempty"`  // Teknis | Tagihan | Umum | Komplain
+	Priority  string     `json:"priority,omitempty"`  // high | medium | low
+	Subject   string     `json:"subject,omitempty"`   // Ticket subject / description
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
 }
 
 // Sender type constants for Message.SenderType.
@@ -79,8 +86,27 @@ type Message struct {
 	SenderType     string                 `json:"senderType"` // user | agent | bot
 	SenderID       string                 `json:"senderId"`
 	MessageType    string                 `json:"messageType"` // text | image
+	IsInternal     bool                   `json:"isInternal,omitempty"`
 	Payload        map[string]interface{} `json:"payload"`
 	CreatedAt      time.Time              `json:"createdAt"`
+}
+
+// Snippet represents a canned shortcut response for agents.
+type Snippet struct {
+	ID       string `json:"id"`
+	Shortcut string `json:"shortcut"`
+	Title    string `json:"title"`
+	Content  string `json:"content"`
+}
+
+// AuditLog represents an enterprise audit event.
+type AuditLog struct {
+	ID        string    `json:"id"`
+	Action    string    `json:"action"`
+	ActorName string    `json:"actorName"`
+	Role      string    `json:"role"`
+	Details   string    `json:"details"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // WebSocket frame type constants.
@@ -92,6 +118,8 @@ const (
 	WSTypeAgentJoined        = "agent_joined"
 	WSTypeConversationUpdate = "conversation_update"
 	WSTypeHistory            = "history"
+	WSTypeCSAT               = "csat_rating"
+	WSTypeInternalNote       = "internal_note"
 	WSTypeError              = "error"
 )
 

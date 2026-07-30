@@ -1,6 +1,8 @@
 import Icon from './components/Icon.jsx'
+import Logo from './components/Logo.jsx'
 import CustomerChat from './features/chat/CustomerChat.jsx'
 import AgentDashboard from './features/admin/AgentDashboard.jsx'
+import AdminDashboard from './features/admin/AdminDashboard.jsx'
 import LoginPage from './features/auth/LoginPage.jsx'
 import useAuthStore from './store/authStore.js'
 import './App.css'
@@ -14,28 +16,22 @@ export default function App() {
     return <LoginPage />
   }
 
-  const isAgent = user?.role === 'agent'
+  const role = user?.role || 'customer'
+  const isStaff = role === 'agent' || role === 'admin'
+  const roleLabel = role === 'admin' ? 'Super Admin' : role === 'agent' ? 'Agent CS' : 'Customer'
 
   return (
     <div className="app-root">
       <nav className="app-nav">
         <div className="app-brand">
-          <span className="app-brand-mark">
-            <Icon name="chat" size={20} />
-          </span>
-          <div className="app-brand-text">
-            <span className="app-brand-name">Dayantara CS</span>
-            <span className="app-brand-tag">
-              {isAgent ? 'Agent Portal' : 'Customer Support'}
-            </span>
-          </div>
+          <Logo variant="full" size={32} />
         </div>
 
         <div className="app-user-section">
           <div className="app-user-info">
             <span className="app-user-badge">
-              <Icon name={isAgent ? 'agent' : 'user'} size={14} />
-              {isAgent ? 'Agent' : 'Customer'}
+              <Icon name={isStaff ? 'agent' : 'user'} size={14} />
+              {roleLabel}
             </span>
             <span className="app-user-name">{user?.name || user?.username}</span>
           </div>
@@ -51,7 +47,13 @@ export default function App() {
       </nav>
 
       <main className="app-main">
-        {isAgent ? <AgentDashboard /> : <CustomerChat />}
+        {role === 'admin' ? (
+          <AdminDashboard />
+        ) : role === 'agent' ? (
+          <AgentDashboard />
+        ) : (
+          <CustomerChat />
+        )}
       </main>
     </div>
   )

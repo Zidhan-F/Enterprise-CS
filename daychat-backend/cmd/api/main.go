@@ -22,8 +22,21 @@ func main() {
 		log.Fatalf("failed to create uploads dir %q: %v", httpdelivery.UploadDir, err)
 	}
 
-	// In-memory store (see TSD.md for the PostgreSQL upgrade path).
-	st := store.NewMemoryStore()
+	// Initialize Store: PostgreSQL if DatabaseURL is configured, else MemoryStore fallback.
+	var st store.Store
+	if cfg.DatabaseURL != "" {
+		pgStore, err := store.NewPostgresStore(cfg.DatabaseURL)
+		if err != nil {
+			log.Printf("[POSTGRES ERROR] Could not connect: %v. Falling back to MemoryStore.", err)
+			st = store.NewMemoryStore()
+		} else {
+			log.Println("[POSTGRES SUCCESS] Active database driver: PostgreSQL")
+			st = pgStore
+		}
+	} else {
+		log.Println("[STORE INFO] Running with MemoryStore (no DATABASE_URL configured).")
+		st = store.NewMemoryStore()
+	}
 
 	// Real-time hub.
 	hub := wsdelivery.NewHub()

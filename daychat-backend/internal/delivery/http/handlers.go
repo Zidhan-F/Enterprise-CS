@@ -6,6 +6,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -13,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"daychat-cs/internal/bot"
 	"daychat-cs/internal/models"
 	"daychat-cs/internal/store"
 )
@@ -44,18 +47,42 @@ func (h *Handler) Register(mux *http.ServeMux, auth *AuthHandler) {
 
 	// Protected routes (any authenticated user).
 	protectedMux := http.NewServeMux()
+	protectedMux.HandleFunc("GET /api/conversations/my", h.handleGetMyConversation)
 	protectedMux.HandleFunc("POST /api/conversations", h.handleCreateConversation)
 	protectedMux.HandleFunc("GET /api/conversations/{id}/messages", h.handleGetMessages)
+	protectedMux.HandleFunc("POST /api/conversations/{id}/rating", h.handleCSATRating)
+	protectedMux.HandleFunc("POST /api/conversations/{id}/handoff", h.handleHandoffTicket)
+	protectedMux.HandleFunc("GET /api/snippets", h.handleListSnippets)
+	protectedMux.HandleFunc("POST /api/snippets", h.handleCreateSnippet)
+	protectedMux.HandleFunc("PUT /api/snippets/{id}", h.handleUpdateSnippet)
+	protectedMux.HandleFunc("DELETE /api/snippets/{id}", h.handleDeleteSnippet)
+	protectedMux.HandleFunc("GET /api/models", h.handleListModels)
 
-	// Agent-only routes.
-	protectedMux.HandleFunc("GET /api/conversations", RoleMiddleware("agent", h.handleListConversations))
-	protectedMux.HandleFunc("POST /api/conversations/{id}/assign", RoleMiddleware("agent", h.handleAssignAgent))
-	protectedMux.HandleFunc("GET /api/agents", RoleMiddleware("agent", h.handleListAgents))
+	// Agent & Admin routes.
+	protectedMux.HandleFunc("GET /api/conversations", h.handleListConversations)
+	protectedMux.HandleFunc("POST /api/conversations/{id}/assign", h.handleAssignAgent)
+	protectedMux.HandleFunc("POST /api/conversations/{id}/resolve", h.handleResolveConversation)
+	protectedMux.HandleFunc("DELETE /api/conversations/{id}", h.handleDeleteConversation)
+	protectedMux.HandleFunc("GET /api/agents", h.handleListAgents)
+	protectedMux.HandleFunc("POST /api/agents", h.handleCreateAgent)
+	protectedMux.HandleFunc("PUT /api/agents/{id}", h.handleUpdateAgent)
+	protectedMux.HandleFunc("DELETE /api/agents/{id}", h.handleDeleteAgent)
+	protectedMux.HandleFunc("GET /api/analytics", h.handleGetAnalytics)
+	protectedMux.HandleFunc("GET /api/audit-logs", h.handleListAuditLogs)
+	protectedMux.HandleFunc("POST /api/ai/summarize", h.handleAISummarize)
+	protectedMux.HandleFunc("POST /api/ai/polish", h.handleAIPolish)
 
 	// Mount protected routes behind auth middleware.
 	mux.Handle("/api/conversations", auth.AuthMiddleware(protectedMux))
 	mux.Handle("/api/conversations/", auth.AuthMiddleware(protectedMux))
 	mux.Handle("/api/agents", auth.AuthMiddleware(protectedMux))
+	mux.Handle("/api/agents/", auth.AuthMiddleware(protectedMux))
+	mux.Handle("/api/snippets", auth.AuthMiddleware(protectedMux))
+	mux.Handle("/api/snippets/", auth.AuthMiddleware(protectedMux))
+	mux.Handle("/api/analytics", auth.AuthMiddleware(protectedMux))
+	mux.Handle("/api/audit-logs", auth.AuthMiddleware(protectedMux))
+	mux.Handle("/api/ai/", auth.AuthMiddleware(protectedMux))
+	mux.Handle("/api/models", auth.AuthMiddleware(protectedMux))
 
 	// Serve uploaded files as static content at /uploads/.
 	fs := http.FileServer(http.Dir(UploadDir))
@@ -111,13 +138,70 @@ type createConversationRequest struct {
 	Email string `json:"email"`
 }
 
-// handleCreateConversation creates a user and an associated conversation.
-func (h *Handler) handleCreateConversation(w http.ResponseWriter, r *http.Request) {
-	var req createConversationRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+// handleGetMyConversation retrieves or creates the conversation for the authenticated customer.
+func (h *Handler) handleGetMyConversation(w http.ResponseWriter, r *http.Request) {
+	claims := GetClaims(r)
+	if claims == nil || claims.EntityID == "" {
+		writeError(w, http.StatusUnauthorized, "not authenticated")
 		return
 	}
+
+	conv, err := h.store.GetLatestConversationForUser(claims.EntityID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			c, createErr := h.store.CreateConversation(claims.EntityID)
+			if createErr != nil {
+				writeError(w, http.StatusInternalServerError, createErr.Error())
+				return
+			}
+			conv = c
+		} else {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+
+	msgs, _ := h.store.GetMessages(conv.ID)
+	if msgs == nil {
+		msgs = []models.Message{}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"conversation": conv,
+		"messages":     msgs,
+	})
+}
+
+// handleCreateConversation creates a user and an associated conversation.
+func (h *Handler) handleCreateConversation(w http.ResponseWriter, r *http.Request) {
+	claims := GetClaims(r)
+	if claims != nil && claims.Role == "customer" && claims.EntityID != "" {
+		conv, err := h.store.GetLatestConversationForUser(claims.EntityID)
+		if err == nil {
+			msgs, _ := h.store.GetMessages(conv.ID)
+			if msgs == nil {
+				msgs = []models.Message{}
+			}
+			writeJSON(w, http.StatusOK, map[string]interface{}{
+				"conversation": conv,
+				"messages":     msgs,
+			})
+			return
+		}
+		c, err := h.store.CreateConversation(claims.EntityID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]interface{}{
+			"conversation": c,
+			"messages":     []models.Message{},
+		})
+		return
+	}
+
+	var req createConversationRequest
+	_ = json.NewDecoder(r.Body).Decode(&req)
 	if strings.TrimSpace(req.Name) == "" {
 		req.Name = "Guest"
 	}
@@ -191,6 +275,91 @@ func (h *Handler) handleAssignAgent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, conv)
 }
 
+// handleResolveConversation updates a conversation's status to resolved (done).
+func (h *Handler) handleResolveConversation(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	conv, err := h.store.UpdateStatus(id, models.StatusResolved)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "conversation not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, conv)
+}
+
+// handleDeleteConversation permanently deletes a conversation and its messages.
+func (h *Handler) handleDeleteConversation(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := h.store.DeleteConversation(id); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "conversation not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"message": "conversation deleted"})
+}
+
+type handoffTicketRequest struct {
+	Category string `json:"category"`
+	Priority string `json:"priority"`
+	Subject  string `json:"subject"`
+}
+
+// handleHandoffTicket updates conversation status to queued with category, priority, and subject.
+func (h *Handler) handleHandoffTicket(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+
+	var req handoffTicketRequest
+	_ = json.NewDecoder(r.Body).Decode(&req)
+
+	if strings.TrimSpace(req.Category) == "" {
+		req.Category = "Umum"
+	}
+	if strings.TrimSpace(req.Priority) == "" {
+		req.Priority = "medium"
+	}
+
+	conv, err := h.store.HandoffTicket(id, req.Category, req.Priority, req.Subject)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "conversation not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	// Format ticket ID: e.g. #TKT-4CE6C7F0
+	shortID := id
+	if len(shortID) > 8 {
+		shortID = shortID[:8]
+	}
+	ticketNo := fmt.Sprintf("#TKT-%s", strings.ToUpper(shortID))
+
+	// Add a system notification message into conversation thread
+	systemText := fmt.Sprintf("**TIKET BANTUAN DIBUAT** - No. Tiket: **%s**\n- Kategori: **%s**\n- Catatan: %s\n\nMohon tunggu sebentar, agen CS kami sedang dalam proses mengambil alih percakapan Anda.",
+		ticketNo, strings.ToUpper(req.Category), req.Subject)
+	if strings.TrimSpace(req.Subject) == "" {
+		systemText = fmt.Sprintf("**TIKET BANTUAN DIBUAT** - No. Tiket: **%s**\n- Kategori: **%s**\n\nMohon tunggu sebentar, agen CS kami sedang dalam proses mengambil alih percakapan Anda.",
+			ticketNo, strings.ToUpper(req.Category))
+	}
+
+	_, _ = h.store.AddMessage(models.Message{
+		ConversationID: id,
+		SenderType:     models.SenderBot,
+		SenderID:       "bot",
+		MessageType:    models.MessageText,
+		Payload:        map[string]interface{}{"text": systemText},
+	})
+
+	writeJSON(w, http.StatusOK, conv)
+}
+
 // handleListAgents returns all agents.
 func (h *Handler) handleListAgents(w http.ResponseWriter, r *http.Request) {
 	agents, err := h.store.ListAgents()
@@ -199,6 +368,233 @@ func (h *Handler) handleListAgents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, agents)
+}
+
+type createAgentRequest struct {
+	Name       string `json:"name"`
+	Department string `json:"department"`
+	Username   string `json:"username"`
+	Password   string `json:"password"`
+}
+
+func (h *Handler) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
+	var req createAgentRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.Username) == "" || strings.TrimSpace(req.Password) == "" {
+		writeError(w, http.StatusBadRequest, "name, username, and password are required")
+		return
+	}
+	if strings.TrimSpace(req.Department) == "" {
+		req.Department = "Customer Support"
+	}
+
+	agent, err := h.store.CreateAgent(req.Name, req.Department, req.Username, req.Password)
+	if err != nil {
+		if errors.Is(err, store.ErrDuplicateUsername) {
+			writeError(w, http.StatusConflict, "username already exists")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, agent)
+}
+
+type updateAgentRequest struct {
+	Name       string `json:"name"`
+	Department string `json:"department"`
+}
+
+func (h *Handler) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req updateAgentRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	agent, err := h.store.UpdateAgent(id, req.Name, req.Department)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "agent not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, agent)
+}
+
+func (h *Handler) handleDeleteAgent(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := h.store.DeleteAgent(id); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"message": "agent deleted successfully"})
+}
+
+type csatRequest struct {
+	Rating   int    `json:"rating"`
+	Feedback string `json:"feedback,omitempty"`
+}
+
+func (h *Handler) handleCSATRating(w http.ResponseWriter, r *http.Request) {
+	convID := r.PathValue("id")
+	if convID == "" {
+		writeError(w, http.StatusBadRequest, "conversation ID is required")
+		return
+	}
+
+	var req csatRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	if req.Rating < 1 || req.Rating > 5 {
+		writeError(w, http.StatusBadRequest, "rating must be between 1 and 5")
+		return
+	}
+
+	conv, err := h.store.SubmitCSAT(convID, req.Rating, req.Feedback)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "conversation not found")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, conv)
+}
+
+func (h *Handler) handleListSnippets(w http.ResponseWriter, r *http.Request) {
+	snippets, err := h.store.ListSnippets()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to list snippets")
+		return
+	}
+	writeJSON(w, http.StatusOK, snippets)
+}
+
+type snippetRequest struct {
+	Shortcut string `json:"shortcut"`
+	Title    string `json:"title"`
+	Content  string `json:"content"`
+}
+
+func (h *Handler) handleCreateSnippet(w http.ResponseWriter, r *http.Request) {
+	var req snippetRequest
+	if err := decodeJSON(r, &req); err != nil || strings.TrimSpace(req.Shortcut) == "" || strings.TrimSpace(req.Title) == "" {
+		writeError(w, http.StatusBadRequest, "shortcut and title are required")
+		return
+	}
+	snip, err := h.store.CreateSnippet(req.Shortcut, req.Title, req.Content)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, snip)
+}
+
+func (h *Handler) handleUpdateSnippet(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req snippetRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	snip, err := h.store.UpdateSnippet(id, req.Shortcut, req.Title, req.Content)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, snip)
+}
+
+func (h *Handler) handleDeleteSnippet(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := h.store.DeleteSnippet(id); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"message": "snippet deleted successfully"})
+}
+
+func (h *Handler) handleGetAnalytics(w http.ResponseWriter, r *http.Request) {
+	stats, err := h.store.GetAnalytics()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to fetch analytics")
+		return
+	}
+	writeJSON(w, http.StatusOK, stats)
+}
+
+func (h *Handler) handleListAuditLogs(w http.ResponseWriter, r *http.Request) {
+	logs, err := h.store.ListAuditLogs()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to list audit logs")
+		return
+	}
+	writeJSON(w, http.StatusOK, logs)
+}
+
+type aiTextRequest struct {
+	Text   string `json:"text"`
+	ConvID string `json:"convId,omitempty"`
+}
+
+func (h *Handler) handleAISummarize(w http.ResponseWriter, r *http.Request) {
+	var req aiTextRequest
+	_ = decodeJSON(r, &req)
+
+	var chatText string
+	if req.ConvID != "" {
+		msgs, err := h.store.GetMessages(req.ConvID)
+		if err == nil && len(msgs) > 0 {
+			var sb strings.Builder
+			for _, m := range msgs {
+				if text, ok := m.Payload["text"].(string); ok {
+					sb.WriteString(m.SenderType + ": " + text + "\n")
+				}
+			}
+			chatText = sb.String()
+		}
+	}
+	if chatText == "" {
+		chatText = req.Text
+	}
+	if strings.TrimSpace(chatText) == "" {
+		writeError(w, http.StatusBadRequest, "no text to summarize")
+		return
+	}
+
+	summary, err := bot.QueryNvidiaLLM("Ringkaskan percakapan CS berikut dalam 2 kalimat singkat yang padat dan jelas untuk agen CS:\n\n"+chatText, "")
+	if err != nil || summary == "" {
+		summary = "Percakapan pelanggan membutuhkan bantuan CS mengenai layanan dan informasi produk."
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"summary": summary})
+}
+
+func (h *Handler) handleAIPolish(w http.ResponseWriter, r *http.Request) {
+	var req aiTextRequest
+	if err := decodeJSON(r, &req); err != nil || strings.TrimSpace(req.Text) == "" {
+		writeError(w, http.StatusBadRequest, "text is required")
+		return
+	}
+	polished, err := bot.QueryNvidiaLLM("Tolong ubah balasan CS berikut menjadi lebih profesional, ramah, dan sopan tanpa merubah inti maksudnya. Berikan LANGSUNG teks hasil polisnya tanpa pengantar:\n\n"+req.Text, "")
+	if err != nil || polished == "" {
+		polished = req.Text
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"polished": polished})
+}
+
+func (h *Handler) handleListModels(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"activeModel": bot.DefaultNvidiaModel,
+		"models":      bot.AvailableNvidiaModels,
+	})
 }
 
 // CORS wraps a handler with permissive CORS suitable for local development,
@@ -228,6 +624,10 @@ func randomName() string {
 	return hex.EncodeToString(b)
 }
 
+func decodeJSON(r *http.Request, v interface{}) error {
+	return json.NewDecoder(r.Body).Decode(v)
+}
+
 func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -235,9 +635,6 @@ func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 		log.Printf("http: failed to encode response: %v", err)
 	}
 }
-
-// ensure models is referenced so imports stay tidy even if handlers evolve.
-var _ = models.StatusBotActive
 
 func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})

@@ -11,7 +11,7 @@ export const useChatStore = create((set, get) => ({
   messages: {},
   // WebSocket connection status label (per-view UI use).
   status: 'idle',
-  // The seeded demo agent (from GET /api/agents).
+  // The active agent (from GET /api/agents).
   currentAgent: null,
 
   setStatus: (status) => set({ status }),
@@ -46,6 +46,19 @@ export const useChatStore = create((set, get) => ({
       if (msg.id && current.some((m) => m.id === msg.id)) return {}
       return {
         messages: { ...state.messages, [convId]: [...current, msg] },
+      }
+    }),
+
+  // Remove a conversation from the list and clear its state.
+  removeConversation: (convId) =>
+    set((state) => {
+      const nextConvs = state.conversations.filter((c) => c.id !== convId)
+      const nextMsgs = { ...state.messages }
+      delete nextMsgs[convId]
+      return {
+        conversations: nextConvs,
+        messages: nextMsgs,
+        activeConversationId: state.activeConversationId === convId ? null : state.activeConversationId,
       }
     }),
 

@@ -53,7 +53,7 @@ The server starts on **http://localhost:8080**.
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/healthz` | Health check |
-| GET | `/api/agents` | List agents (a demo agent is seeded) |
+| GET | `/api/agents` | List agents |
 | POST | `/api/conversations` | Create a conversation `{name, email}` → `{conversation, user}` |
 | GET | `/api/conversations` | List conversations (agent dashboard) |
 | GET | `/api/conversations/{id}/messages` | Conversation history |

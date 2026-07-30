@@ -72,42 +72,8 @@
   backdrop-filter: blur(10px);
 }
 
-.login-brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+.login-brand-wrapper {
   margin-bottom: 24px;
-}
-
-.login-brand-mark {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, var(--blue) 0%, var(--blue-dark) 100%);
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
-}
-
-.login-brand-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
-.login-brand-name {
-  font-weight: 700;
-  font-size: 18px;
-  letter-spacing: -0.02em;
-  color: var(--text);
-}
-
-.login-brand-tag {
-  font-size: 12px;
-  color: var(--muted);
-  font-weight: 500;
 }
 
 .login-title {
@@ -141,7 +107,7 @@
   align-items: center;
 }
 
-.login-input-wrap svg {
+.login-input-wrap > svg {
   position: absolute;
   left: 14px;
   color: var(--muted);
@@ -151,7 +117,65 @@
 
 .login-input {
   padding-left: 42px !important;
+  padding-right: 42px !important;
   height: 44px;
+}
+
+.login-toggle-password {
+  position: absolute;
+  right: 10px;
+  background: none;
+  border: none;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.login-toggle-password svg {
+  position: static;
+  pointer-events: auto;
+  color: inherit;
+}
+
+.login-toggle-password:hover {
+  color: var(--text);
+  background-color: var(--surface-2);
+}
+
+.login-options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: -4px;
+}
+
+.login-remember-me {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  font-weight: 500;
+}
+
+.login-remember-me:hover {
+  color: var(--text);
+}
+
+.login-remember-me input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--blue, #2563eb);
+  cursor: pointer;
+  border-radius: 4px;
+  margin: 0;
 }
 
 .login-input:focus + svg,
@@ -180,6 +204,49 @@
 
 .login-submit:hover:not(:disabled) {
   box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+  transform: translateY(-1px);
+}
+
+.login-divider {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  margin: 4px 0;
+  color: var(--muted-2);
+  font-size: 12px;
+}
+
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  flex: 1;
+  border-bottom: 1px solid var(--border);
+}
+
+.login-divider span {
+  padding: 0 12px;
+  font-weight: 500;
+}
+
+.login-google-btn {
+  height: 46px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  transition: all 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.login-google-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
   transform: translateY(-1px);
 }
 
@@ -296,4 +363,222 @@
 
 .login-switch-link:hover {
   text-decoration: underline;
+}
+
+/* Mobile Adaptive Styles */
+@media (max-width: 480px) {
+  .login-page {
+    padding: 16px;
+    padding-top: calc(16px + var(--safe-area-top));
+    padding-bottom: calc(16px + var(--safe-area-bottom));
+  }
+
+  .login-card {
+    padding: 24px 20px;
+    border-radius: 16px;
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
+  }
+
+  .login-shape-1,
+  .login-shape-2 {
+    width: 250px;
+    height: 250px;
+  }
+
+  .login-input {
+    height: 48px;
+    font-size: 16px; /* Prevents auto-zoom on iOS safari */
+  }
+
+  .login-submit {
+    height: 48px;
+    font-size: 16px;
+  }
+}
+
+/* Authentic Google Account Chooser Modal (Pilih Akun) */
+.google-chooser-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(32, 33, 36, 0.6);
+  backdrop-filter: blur(4px);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.google-chooser-card {
+  background: #ffffff;
+  border-radius: 24px;
+  width: 100%;
+  max-width: 440px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  animation: scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.google-chooser-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.google-chooser-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 500;
+  color: #202124;
+}
+
+.google-chooser-close {
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  color: #5f6368;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 50%;
+  transition: background 0.15s ease;
+}
+
+.google-chooser-close:hover {
+  background: #f1f3f4;
+}
+
+.google-chooser-body {
+  padding: 28px 32px 32px 32px;
+}
+
+.google-chooser-title {
+  font-size: 26px;
+  font-weight: 400;
+  color: #202124;
+  margin: 0 0 6px 0;
+  letter-spacing: -0.01em;
+}
+
+.google-chooser-sub {
+  font-size: 14px;
+  color: #5f6368;
+  margin: 0 0 24px 0;
+}
+
+.google-chooser-link {
+  color: #1a73e8;
+  font-weight: 500;
+}
+
+.google-account-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  user-select: none;
+}
+
+.google-account-item:hover {
+  background: #f8f9fa;
+}
+
+.google-account-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #4285f4 0%, #34a853 50%, #fbbc05 75%, #ea4335 100%);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.google-account-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.google-account-name {
+  font-size: 15px;
+  font-weight: 500;
+  color: #202124;
+}
+
+.google-account-email {
+  font-size: 13px;
+  color: #5f6368;
+}
+
+.google-chooser-divider {
+  height: 1px;
+  background: #e0e0e0;
+  margin: 12px 0;
+}
+
+.google-other-item {
+  padding: 12px;
+}
+
+.google-other-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1.5px solid #bdc1c6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #5f6368;
+}
+
+.google-other-text {
+  font-size: 14px;
+  font-weight: 500;
+  color: #202124;
+}
+
+.google-other-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.google-other-input {
+  flex: 1;
+  height: 40px;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 14px;
+  outline: none;
+}
+
+.google-other-input:focus {
+  border-color: #1a73e8;
+  box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.2);
+}
+
+.google-other-submit {
+  height: 40px;
+  padding: 0 16px;
+  background: #1a73e8;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+@keyframes scaleUp {
+  from { transform: scale(0.95); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
 }

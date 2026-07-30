@@ -1,0 +1,19 @@
+{
+  "name": "Dayantra Business OS",
+  "short_name": "Dayantra OS",
+  "description": "Satu Sistem. Semua Solusi. Tumbuh Bersama. Customer Service Platform",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "categories": ["business", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

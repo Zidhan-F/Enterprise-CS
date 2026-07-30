@@ -61,6 +61,7 @@ type messagePayload struct {
 	MessageType string `json:"messageType"` // "text" | "image"
 	Text        string `json:"text,omitempty"`
 	URL         string `json:"url,omitempty"`
+	IsInternal  bool   `json:"isInternal,omitempty"`
 }
 
 // ServeWS upgrades an HTTP request to a websocket connection and starts the
@@ -160,23 +161,27 @@ func (c *Client) handleInit(frame models.WSMessage) {
 		convID = c.conversationID
 	}
 
-	// A customer without a conversation gets one created on the fly.
+	// A customer without a conversation gets one created on the fly or attached to existing account.
 	if convID == "" && c.role == "customer" {
-		// Create an anonymous user + conversation so the customer can chat
-		// immediately. The REST endpoint POST /api/conversations offers the
-		// richer flow that captures name/email.
-		user, err := c.store.CreateUser("Guest", "")
-		if err != nil {
-			c.sendError("failed to create user: " + err.Error())
-			return
+		if c.userID != "" {
+			if conv, err := c.store.GetLatestConversationForUser(c.userID); err == nil {
+				convID = conv.ID
+			}
 		}
-		conv, err := c.store.CreateConversation(user.ID)
-		if err != nil {
-			c.sendError("failed to create conversation: " + err.Error())
-			return
+		if convID == "" {
+			user, err := c.store.CreateUser("Guest", "")
+			if err != nil {
+				c.sendError("failed to create user: " + err.Error())
+				return
+			}
+			conv, err := c.store.CreateConversation(user.ID)
+			if err != nil {
+				c.sendError("failed to create conversation: " + err.Error())
+				return
+			}
+			c.userID = user.ID
+			convID = conv.ID
 		}
-		c.userID = user.ID
-		convID = conv.ID
 	}
 
 	if convID == "" {
@@ -235,15 +240,27 @@ func (c *Client) handleMessage(frame models.WSMessage) {
 		payload["text"] = p.Text
 	}
 
+	isInternal := p.IsInternal && c.role == "agent"
+
 	msg, err := c.store.AddMessage(models.Message{
 		ConversationID: convID,
 		SenderType:     senderType,
 		SenderID:       senderID,
 		MessageType:    p.MessageType,
+		IsInternal:     isInternal,
 		Payload:        payload,
 	})
 	if err != nil {
 		c.sendError("failed to persist message: " + err.Error())
+		return
+	}
+
+	if isInternal {
+		c.hub.BroadcastAgentsOnly(convID, models.WSMessage{
+			Type:           models.WSTypeInternalNote,
+			ConversationID: convID,
+			Payload:        mustJSON(msg),
+		})
 		return
 	}
 
@@ -262,7 +279,7 @@ func (c *Client) handleMessage(frame models.WSMessage) {
 	if err != nil {
 		return
 	}
-	if conv.Status != models.StatusBotActive || p.MessageType != models.MessageText {
+	if (conv.Status != models.StatusBotActive && conv.Status != models.StatusQueued) || p.MessageType != models.MessageText {
 		return
 	}
 
@@ -356,6 +373,15 @@ func (c *Client) sendHistory(convID string) {
 	if err != nil {
 		c.sendError("failed to load history: " + err.Error())
 		return
+	}
+	if c.role != "agent" {
+		filtered := make([]models.Message, 0, len(msgs))
+		for _, m := range msgs {
+			if !m.IsInternal {
+				filtered = append(filtered, m)
+			}
+		}
+		msgs = filtered
 	}
 	data, _ := json.Marshal(models.WSMessage{
 		Type:           models.WSTypeHistory,

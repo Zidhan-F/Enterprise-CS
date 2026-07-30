@@ -1,0 +1,102 @@
+.csat-card {
+  margin: 16px 20px;
+  padding: 18px 20px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  text-align: center;
+}
+
+.csat-header h4 {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 0 0 4px;
+}
+
+.csat-header p {
+  font-size: 12px;
+  color: #64748b;
+  margin: 0 0 14px;
+}
+
+.csat-stars-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.csat-star-btn {
+  background: none;
+  border: none;
+  color: #cbd5e1;
+  cursor: pointer;
+  padding: 4px;
+  transition: all 0.15s ease;
+  border-radius: 6px;
+}
+
+.csat-star-btn:hover,
+.csat-star-btn.active {
+  color: #f59e0b;
+  transform: scale(1.15);
+}
+
+.csat-expand-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.csat-input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  outline: none;
+}
+
+.csat-input:focus {
+  border-color: #2563eb;
+}
+
+.csat-submit-btn {
+  width: 100%;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.csat-success-card {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.csat-star-icon-box {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #dcfce7;
+  color: #16a34a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 10px;
+}
+
+.csat-success-card h4 {
+  color: #15803d;
+  font-size: 15px;
+  margin: 0 0 4px;
+}
+
+.csat-success-card p {
+  color: #166534;
+  font-size: 12.5px;
+  margin: 0;
+}

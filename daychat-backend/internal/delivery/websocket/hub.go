@@ -125,3 +125,30 @@ func (h *Hub) Broadcast(convID string, msg models.WSMessage) {
 		}
 	}
 }
+
+// BroadcastAgentsOnly sends a frame ONLY to clients subscribed to convID whose role is "agent".
+func (h *Hub) BroadcastAgentsOnly(convID string, msg models.WSMessage) {
+	data, err := json.Marshal(msg)
+	if err != nil {
+		log.Printf("ws: failed to marshal broadcast: %v", err)
+		return
+	}
+
+	h.mu.RLock()
+	set := h.clients[convID]
+	targets := make([]*Client, 0, len(set))
+	for c := range set {
+		if c.role == "agent" {
+			targets = append(targets, c)
+		}
+	}
+	h.mu.RUnlock()
+
+	for _, c := range targets {
+		select {
+		case c.send <- data:
+		default:
+			h.unregister <- c
+		}
+	}
+}

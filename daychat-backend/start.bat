@@ -1,0 +1,3 @@
+@echo off
+echo Starting Dayantra CS Backend...
+go run ./cmd/api

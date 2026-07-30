@@ -2,18 +2,19 @@
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: 32px 16px 48px;
-  min-height: 100%;
+  padding: 20px 24px 32px;
+  height: 100%;
 }
 
 .cust-widget {
   width: 100%;
-  max-width: 420px;
-  height: min(680px, calc(100vh - 160px));
+  max-width: 880px;
+  height: calc(100vh - 108px);
+  max-height: 780px;
   background: #fff;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
+  box-shadow: 0 16px 40px -10px rgba(15, 23, 42, 0.1);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -23,7 +24,7 @@
 .cust-header {
   background: linear-gradient(135deg, var(--blue) 0%, var(--blue-dark) 100%);
   color: #fff;
-  padding: 16px 18px;
+  padding: 18px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -40,11 +41,12 @@
   width: 38px;
   height: 38px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.16);
+  background: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
 }
 
 .cust-title {
@@ -62,6 +64,24 @@
   background: rgba(255, 255, 255, 0.16);
   border-color: rgba(255, 255, 255, 0.24);
   color: #fff;
+}
+
+.cust-header-download-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cust-header-download-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
 }
 
 /* Pre-chat form */
@@ -108,17 +128,17 @@
 .cust-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 18px 16px;
+  padding: 22px 24px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   background: var(--surface);
 }
 
 .cust-empty {
   margin: auto;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 13.5px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -132,10 +152,9 @@
   display: inline-block;
 }
 
-
 /* Quick Options Chips */
 .quick-options-wrapper {
-  padding: 10px 14px;
+  padding: 12px 20px;
   background: var(--surface-2, #f8fafc);
   border-top: 1px solid var(--border, #e2e8f0);
 }
@@ -183,27 +202,94 @@
 }
 
 .quick-option-chip-agent {
-  background: #eff6ff;
-  border-color: #93c5fd;
-  color: #1d4ed8;
-  font-weight: 600;
-}
-
-.quick-option-chip-agent:hover {
   background: #2563eb;
   border-color: #2563eb;
   color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
 }
 
-@media (max-width: 480px) {
+.quick-option-chip-agent:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
+}
+
+.cust-header-agent-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 20px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  backdrop-filter: blur(4px);
+}
+
+.cust-header-agent-btn:hover {
+  background: #ffffff;
+  color: #1d4ed8;
+  border-color: #ffffff;
+}
+
+.cust-resolved-msg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  margin: 12px 0;
+  border-radius: 10px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Mobile Adaptive & PWA Touch Styles */
+@media (max-width: 640px) {
   .cust-stage {
     padding: 0;
   }
+
   .cust-widget {
-    max-width: none;
-    height: calc(100vh - 56px);
+    max-width: 100%;
+    height: calc(100dvh - 64px);
     border-radius: 0;
     border: none;
+    box-shadow: none;
+  }
+
+  .cust-header {
+    padding-top: calc(14px + var(--safe-area-top));
+  }
+
+  .quick-options-list {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x mandatory;
+  }
+
+  .quick-option-chip {
+    white-space: nowrap;
+    scroll-snap-align: start;
+    flex: 0 0 auto;
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+
+  .cust-messages {
+    padding: 14px 12px;
   }
 }
 
