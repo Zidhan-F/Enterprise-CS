@@ -57,12 +57,12 @@ func ProcessWAMenu(text string) Reply {
 	switch lower {
 	case "1":
 		return Reply{
-			Text: "Dayantara Business OS adalah platform manajemen operasional dan layanan pelanggan terintegrasi. Fitur utama mencakup Omnichannel CS Chat, Automasi Bot, dan Analitik Kinerja Agen.\n\nBalas 0 jika Anda ingin terhubung langsung dengan Agen Customer Service.",
+			Text: "Dayantra Business OS adalah platform manajemen operasional dan layanan pelanggan terintegrasi. Fitur utama mencakup Omnichannel CS Chat, Automasi Bot, dan Analitik Kinerja Agen.\n\nBalas 0 jika Anda ingin terhubung langsung dengan Agen Customer Service.",
 			Handoff: false,
 		}
 	case "2":
 		return Reply{
-			Text: "Berikut adalah informasi harga paket layanan Dayantara Business OS:\n\n- Paket Mingguan: Rp 150.000 / minggu\n- Paket Bulanan: Rp 450.000 / bulan\n- Paket Tahunan: Rp 4.500.000 / tahun (Hemat 2 bulan!)\n\nSemua paket sudah mencakup akses penuh ke fitur Customer Service Platform, integrasi Bot AI, dan Layanan Dukungan Agent.\n\nBalas 0 jika Anda ingin terhubung langsung dengan Agen Customer Service.",
+			Text: "Berikut adalah informasi harga paket layanan Dayantra Business OS:\n\n- Paket Mingguan: Rp 150.000 / minggu\n- Paket Bulanan: Rp 450.000 / bulan\n- Paket Tahunan: Rp 4.500.000 / tahun (Hemat 2 bulan!)\n\nSemua paket sudah mencakup akses penuh ke fitur Customer Service Platform, integrasi Bot AI, dan Layanan Dukungan Agent.\n\nBalas 0 jika Anda ingin terhubung langsung dengan Agen Customer Service.",
 			Handoff: false,
 		}
 	case "3":
@@ -77,12 +77,12 @@ func ProcessWAMenu(text string) Reply {
 		}
 	case "0", "cs", "agen", "agent", "manusia", "human":
 		return Reply{
-			Text: "Permintaan Anda sedang diproses. Kami sedang menghubungkan Anda dengan Agen Customer Service Dayantara. Mohon menunggu sebentar.",
+			Text: "Permintaan Anda sedang diproses. Kami sedang menghubungkan Anda dengan Agen Customer Service Dayantra. Mohon menunggu sebentar.",
 			Handoff: true,
 		}
 	default:
 		return Reply{
-			Text: "Halo, selamat datang di layanan pelanggan Dayantara.\n\nSilakan pilih menu informasi atau bantuan di bawah ini dengan membalas angka yang sesuai:\n\n1. Informasi Produk dan Layanan\n2. Harga Paket Langganan\n3. Jam Operasional dan Lokasi Kantor\n4. Kebijakan Pengembalian Dana (Refund)\n0. Bicara dengan Agen Customer Service\n\nBalas pesan ini dengan angka pilihan Anda (contoh: 0).",
+			Text: "Halo, selamat datang di layanan pelanggan Dayantra.\n\nSilakan pilih menu informasi atau bantuan di bawah ini dengan membalas angka yang sesuai:\n\n1. Informasi Produk dan Layanan\n2. Harga Paket Langganan\n3. Jam Operasional dan Lokasi Kantor\n4. Kebijakan Pengembalian Dana (Refund)\n0. Bicara dengan Agen Customer Service\n\nBalas pesan ini dengan angka pilihan Anda (contoh: 0).",
 			Handoff: false,
 		}
 	}
