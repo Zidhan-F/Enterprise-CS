@@ -187,6 +187,28 @@ func (p *PostgresStore) CreateUser(name, email string) (models.User, error) {
 	return u, nil
 }
 
+// GetUser returns a user by ID from PostgreSQL.
+func (p *PostgresStore) GetUser(id string) (models.User, error) {
+	row := p.db.QueryRow("SELECT id, name, email, created_at FROM users WHERE id = $1", id)
+	var u models.User
+	err := row.Scan(&u.ID, &u.Name, &u.Email, &u.CreatedAt)
+	if err == sql.ErrNoRows {
+		return models.User{}, ErrNotFound
+	}
+	return u, err
+}
+
+// GetUserByEmail returns a user by email from PostgreSQL.
+func (p *PostgresStore) GetUserByEmail(email string) (models.User, error) {
+	row := p.db.QueryRow("SELECT id, name, email, created_at FROM users WHERE LOWER(email) = LOWER($1)", email)
+	var u models.User
+	err := row.Scan(&u.ID, &u.Name, &u.Email, &u.CreatedAt)
+	if err == sql.ErrNoRows {
+		return models.User{}, ErrNotFound
+	}
+	return u, err
+}
+
 // Auth Methods
 func (p *PostgresStore) CreateAuthAccount(account models.AuthAccount) (models.AuthAccount, error) {
 	if account.ID == "" {

@@ -152,3 +152,30 @@ func (h *Hub) BroadcastAgentsOnly(convID string, msg models.WSMessage) {
 		}
 	}
 }
+
+// BroadcastAll sends a frame to ALL connected clients across all conversations.
+func (h *Hub) BroadcastAll(msg models.WSMessage) {
+	data, err := json.Marshal(msg)
+	if err != nil {
+		log.Printf("ws: failed to marshal broadcast: %v", err)
+		return
+	}
+
+	h.mu.RLock()
+	var targets []*Client
+	for _, set := range h.clients {
+		for c := range set {
+			targets = append(targets, c)
+		}
+	}
+	h.mu.RUnlock()
+
+	for _, c := range targets {
+		select {
+		case c.send <- data:
+		default:
+			h.unregister <- c
+		}
+	}
+}
+

@@ -16,8 +16,10 @@ import (
 	"strings"
 
 	"daychat-cs/internal/bot"
+	wsdelivery "daychat-cs/internal/delivery/websocket"
 	"daychat-cs/internal/models"
 	"daychat-cs/internal/store"
+	"daychat-cs/pkg/whatsapp"
 )
 
 // UploadDir is the local directory where uploaded files are stored for
@@ -31,11 +33,20 @@ const maxUploadSize = 10 << 20
 type Handler struct {
 	store         store.Store
 	allowedOrigin string
+	hub           *wsdelivery.Hub
+	waClient      *whatsapp.Client
+	webhookSecret string
 }
 
 // NewHandler constructs a Handler.
-func NewHandler(st store.Store, allowedOrigin string) *Handler {
-	return &Handler{store: st, allowedOrigin: allowedOrigin}
+func NewHandler(st store.Store, allowedOrigin string, hub *wsdelivery.Hub, waClient *whatsapp.Client, webhookSecret string) *Handler {
+	return &Handler{
+		store:         st,
+		allowedOrigin: allowedOrigin,
+		hub:           hub,
+		waClient:      waClient,
+		webhookSecret: webhookSecret,
+	}
 }
 
 // Register wires all REST routes and the static uploads file server onto mux.
@@ -44,6 +55,7 @@ func NewHandler(st store.Store, allowedOrigin string) *Handler {
 func (h *Handler) Register(mux *http.ServeMux, auth *AuthHandler) {
 	// Public routes (no auth required).
 	mux.HandleFunc("POST /api/upload", h.handleUpload)
+	mux.HandleFunc("POST /api/webhooks/whatsapp", h.handleWAWebhook)
 
 	// Protected routes (any authenticated user).
 	protectedMux := http.NewServeMux()
@@ -598,6 +610,158 @@ func (h *Handler) handleListModels(w http.ResponseWriter, r *http.Request) {
 		"activeModel": bot.DefaultNvidiaModel,
 		"models":      bot.AvailableNvidiaModels,
 	})
+}
+
+type waWebhookPayload struct {
+	Phone   string `json:"phone"`
+	Name    string `json:"name"`
+	Message string `json:"message"`
+}
+
+func (h *Handler) handleWAWebhook(w http.ResponseWriter, r *http.Request) {
+	// 0. Security Verification: Validate Shared Webhook Secret Header
+	if h.webhookSecret != "" {
+		secret := r.Header.Get("X-Webhook-Secret")
+		if secret != h.webhookSecret {
+			log.Printf("[SECURITY WARNING] Unauthorized WA Webhook attempt from IP %s", r.RemoteAddr)
+			writeError(w, http.StatusUnauthorized, "unauthorized webhook request")
+			return
+		}
+	}
+
+	var payload waWebhookPayload
+	if err := decodeJSON(r, &payload); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json payload")
+		return
+	}
+
+	phone := strings.TrimSpace(payload.Phone)
+	if phone == "" {
+		writeError(w, http.StatusBadRequest, "phone is required")
+		return
+	}
+	messageText := strings.TrimSpace(payload.Message)
+	if messageText == "" {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "empty_message_ignored"})
+		return
+	}
+
+	// Cap message text length to 4096 characters to prevent payload flooding
+	if len(messageText) > 4096 {
+		messageText = messageText[:4096]
+	}
+
+	senderName := strings.TrimSpace(payload.Name)
+	if senderName == "" {
+		senderName = "WA User (" + phone + ")"
+	}
+
+	// 1. Get or Create User for this phone number
+	userEmail := phone + "@whatsapp.user"
+	user, err := h.store.GetUserByEmail(userEmail)
+	if err != nil {
+		u, err := h.store.CreateUser(senderName, userEmail)
+		if err != nil {
+			log.Printf("[WA WEBHOOK] Failed to create user: %v", err)
+			writeError(w, http.StatusInternalServerError, "failed to create user")
+			return
+		}
+		user = u
+	}
+
+	// 2. Get or Create Conversation for this User
+	conv, err := h.store.GetLatestConversationForUser(user.ID)
+	if err != nil {
+		c, err := h.store.CreateConversation(user.ID)
+		if err != nil {
+			log.Printf("[WA WEBHOOK] Failed to create conversation: %v", err)
+			writeError(w, http.StatusInternalServerError, "failed to create conversation")
+			return
+		}
+		conv = c
+	}
+
+	// 3. Persist incoming WhatsApp message from user
+	userMsg, err := h.store.AddMessage(models.Message{
+		ConversationID: conv.ID,
+		SenderType:     models.SenderUser,
+		SenderID:       user.ID,
+		MessageType:    models.MessageText,
+		Payload:        map[string]interface{}{"text": messageText},
+	})
+	if err != nil {
+		log.Printf("[WA WEBHOOK] Failed to add user message: %v", err)
+	}
+
+	// Broadcast incoming message to connected agents via WebSocket
+	if h.hub != nil {
+		h.hub.Broadcast(conv.ID, models.WSMessage{
+			Type:           models.WSTypeMessage,
+			ConversationID: conv.ID,
+			Payload:        mustJSON(userMsg),
+		})
+		h.hub.BroadcastAll(models.WSMessage{
+			Type:           models.WSTypeMessage,
+			ConversationID: conv.ID,
+			Payload:        mustJSON(userMsg),
+		})
+	}
+
+	// 4. Bot Handling vs Human Agent Handling
+	if conv.Status == models.StatusBotActive || conv.Status == models.StatusQueued {
+		reply := bot.ProcessWAMenu(messageText)
+
+		if reply.Handoff {
+			// Update conversation status to queued (waiting for human agent)
+			_, _ = h.store.UpdateStatus(conv.ID, models.StatusQueued)
+
+			// Broadcast handoff requested to WebSocket clients
+			if h.hub != nil {
+				h.hub.BroadcastAll(models.WSMessage{
+					Type:           models.WSTypeHandoff,
+					ConversationID: conv.ID,
+					Payload:        mustJSON(map[string]string{"status": models.StatusQueued}),
+				})
+			}
+		}
+
+		// Persist Bot reply message
+		botMsg, _ := h.store.AddMessage(models.Message{
+			ConversationID: conv.ID,
+			SenderType:     models.SenderBot,
+			SenderID:       "bot",
+			MessageType:    models.MessageText,
+			Payload:        map[string]interface{}{"text": reply.Text},
+		})
+
+		// Broadcast Bot reply message via WebSocket
+		if h.hub != nil {
+			h.hub.Broadcast(conv.ID, models.WSMessage{
+				Type:           models.WSTypeMessage,
+				ConversationID: conv.ID,
+				Payload:        mustJSON(botMsg),
+			})
+		}
+
+		// Send Bot reply back to WhatsApp via WA Gateway Client
+		if h.waClient != nil {
+			go func() {
+				if err := h.waClient.SendMessage(phone, reply.Text); err != nil {
+					log.Printf("[WA WEBHOOK] Failed to send outbound WA message: %v", err)
+				}
+			}()
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"status":         "success",
+		"conversationId": conv.ID,
+	})
+}
+
+func mustJSON(v interface{}) json.RawMessage {
+	b, _ := json.Marshal(v)
+	return b
 }
 
 // CORS wraps a handler with permissive CORS suitable for local development,

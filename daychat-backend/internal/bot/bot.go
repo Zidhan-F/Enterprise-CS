@@ -49,6 +49,45 @@ var faqRules = []struct {
 	{[]string{"refund", "pengembalian", "kembali"}, replyRefund},
 }
 
+// ProcessWAMenu handles WhatsApp interactive menu choices (0-4) without emojis.
+func ProcessWAMenu(text string) Reply {
+	clean := strings.TrimSpace(text)
+	lower := strings.ToLower(clean)
+
+	switch lower {
+	case "1":
+		return Reply{
+			Text: "Dayantara Business OS adalah platform manajemen operasional dan layanan pelanggan terintegrasi. Fitur utama mencakup Omnichannel CS Chat, Automasi Bot, dan Analitik Kinerja Agen.\n\nBalas 0 jika Anda ingin terhubung langsung dengan Agen Customer Service.",
+			Handoff: false,
+		}
+	case "2":
+		return Reply{
+			Text: "Berikut adalah informasi harga paket layanan Dayantara Business OS:\n\n- Paket Mingguan: Rp 150.000 / minggu\n- Paket Bulanan: Rp 450.000 / bulan\n- Paket Tahunan: Rp 4.500.000 / tahun (Hemat 2 bulan!)\n\nSemua paket sudah mencakup akses penuh ke fitur Customer Service Platform, integrasi Bot AI, dan Layanan Dukungan Agent.\n\nBalas 0 jika Anda ingin terhubung langsung dengan Agen Customer Service.",
+			Handoff: false,
+		}
+	case "3":
+		return Reply{
+			Text: "Jam operasional kami adalah Senin sampai Jumat, pukul 09.00 hingga 17.00 WIB.\nKantor kami berlokasi di Jl. Sudirman No. 1, Jakarta Pusat, Indonesia.\n\nBalas 0 jika Anda ingin terhubung langsung dengan Agen Customer Service.",
+			Handoff: false,
+		}
+	case "4":
+		return Reply{
+			Text: "Kebijakan pengembalian dana kami memungkinkan refund dalam 14 hari setelah pembelian dengan bukti transaksi yang valid.\n\nBalas 0 jika Anda ingin terhubung langsung dengan Agen Customer Service.",
+			Handoff: false,
+		}
+	case "0", "cs", "agen", "agent", "manusia", "human":
+		return Reply{
+			Text: "Permintaan Anda sedang diproses. Kami sedang menghubungkan Anda dengan Agen Customer Service Dayantara. Mohon menunggu sebentar.",
+			Handoff: true,
+		}
+	default:
+		return Reply{
+			Text: "Halo, selamat datang di layanan pelanggan Dayantara.\n\nSilakan pilih menu informasi atau bantuan di bawah ini dengan membalas angka yang sesuai:\n\n1. Informasi Produk dan Layanan\n2. Harga Paket Langganan\n3. Jam Operasional dan Lokasi Kantor\n4. Kebijakan Pengembalian Dana (Refund)\n0. Bicara dengan Agen Customer Service\n\nBalas pesan ini dengan angka pilihan Anda (contoh: 0).",
+			Handoff: false,
+		}
+	}
+}
+
 // Process evaluates an incoming user message and returns the bot's reply.
 func Process(text string, isFirstMessage bool, priorMisses int) Reply {
 	lower := strings.ToLower(strings.TrimSpace(text))

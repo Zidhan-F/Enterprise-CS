@@ -1,0 +1,16 @@
+{
+  "name": "wa-gateway",
+  "version": "1.0.0",
+  "description": "Lightweight WhatsApp Gateway for DayChat CS using Baileys",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "clean": "node -e \"try { require('fs').rmSync('baileys_auth_info', {recursive:true, force:true}) } catch(e){}\" && node index.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.12",
+    "axios": "^1.7.4",
+    "express": "^4.19.2",
+    "qrcode-terminal": "^0.12.0"
+  }
+}

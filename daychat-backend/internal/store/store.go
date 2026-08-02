@@ -30,6 +30,8 @@ var ErrInvalidCredentials = errors.New("invalid username or password")
 // implementation for a PostgreSQL-backed one requires no changes to callers.
 type Store interface {
 	CreateUser(name, email string) (models.User, error)
+	GetUser(id string) (models.User, error)
+	GetUserByEmail(email string) (models.User, error)
 
 	CreateConversation(userID string) (models.Conversation, error)
 	GetConversation(id string) (models.Conversation, error)
@@ -191,6 +193,31 @@ func (s *MemoryStore) CreateUser(name, email string) (models.User, error) {
 	}
 	s.users[u.ID] = u
 	return u, nil
+}
+
+// GetUser returns a user by ID.
+func (s *MemoryStore) GetUser(id string) (models.User, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	u, ok := s.users[id]
+	if !ok {
+		return models.User{}, ErrNotFound
+	}
+	return u, nil
+}
+
+// GetUserByEmail returns a user by email address.
+func (s *MemoryStore) GetUserByEmail(email string) (models.User, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	for _, u := range s.users {
+		if strings.EqualFold(u.Email, email) {
+			return u, nil
+		}
+	}
+	return models.User{}, ErrNotFound
 }
 
 // CreateConversation creates a new conversation in bot_active state.

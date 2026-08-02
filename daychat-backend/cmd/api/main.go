@@ -12,6 +12,7 @@ import (
 	httpdelivery "daychat-cs/internal/delivery/http"
 	wsdelivery "daychat-cs/internal/delivery/websocket"
 	"daychat-cs/internal/store"
+	"daychat-cs/pkg/whatsapp"
 )
 
 func main() {
@@ -42,11 +43,14 @@ func main() {
 	hub := wsdelivery.NewHub()
 	go hub.Run()
 
+	// WhatsApp Gateway HTTP Client
+	waClient := whatsapp.NewClient(cfg.WAGatewayURL, cfg.WebhookSecret)
+
 	// Auth handler.
 	auth := httpdelivery.NewAuthHandler(st, cfg.TokenSecret)
 
 	// REST handlers.
-	handler := httpdelivery.NewHandler(st, cfg.AllowedOrigin)
+	handler := httpdelivery.NewHandler(st, cfg.AllowedOrigin, hub, waClient, cfg.WebhookSecret)
 
 	mux := http.NewServeMux()
 
@@ -72,7 +76,7 @@ func main() {
 			q.Set("entityId", claims.EntityID)
 			r.URL.RawQuery = q.Encode()
 		}
-		wsdelivery.ServeWS(hub, st, w, r)
+		wsdelivery.ServeWS(hub, st, waClient, w, r)
 	})
 
 	// Simple health check.

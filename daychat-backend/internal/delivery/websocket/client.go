@@ -11,6 +11,8 @@ import (
 	"daychat-cs/internal/bot"
 	"daychat-cs/internal/models"
 	"daychat-cs/internal/store"
+	"daychat-cs/pkg/whatsapp"
+	"strings"
 )
 
 const (
@@ -37,6 +39,7 @@ type Client struct {
 	conn           *websocket.Conn
 	send           chan []byte
 	store          store.Store
+	waClient       *whatsapp.Client
 	role           string // "customer" or "agent"
 	conversationID string
 	// userID/agentID identify the participant for message attribution.
@@ -67,7 +70,7 @@ type messagePayload struct {
 // ServeWS upgrades an HTTP request to a websocket connection and starts the
 // client pumps. Role and conversationId may be supplied as query params and/or
 // via the init frame.
-func ServeWS(hub *Hub, st store.Store, w http.ResponseWriter, r *http.Request) {
+func ServeWS(hub *Hub, st store.Store, waClient *whatsapp.Client, w http.ResponseWriter, r *http.Request) {
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("ws: upgrade error: %v", err)
@@ -79,6 +82,7 @@ func ServeWS(hub *Hub, st store.Store, w http.ResponseWriter, r *http.Request) {
 		conn:           conn,
 		send:           make(chan []byte, sendBuffer),
 		store:          st,
+		waClient:       waClient,
 		role:           r.URL.Query().Get("role"),
 		conversationID: r.URL.Query().Get("conversationId"),
 	}
@@ -270,6 +274,28 @@ func (c *Client) handleMessage(frame models.WSMessage) {
 		ConversationID: convID,
 		Payload:        mustJSON(msg),
 	})
+
+	// If message is sent by an Agent and conversation belongs to a WhatsApp user, forward to WA Gateway.
+	if senderType == models.SenderAgent && c.waClient != nil && !isInternal {
+		go func() {
+			conv, err := c.store.GetConversation(convID)
+			if err != nil {
+				return
+			}
+			user, err := c.store.GetUser(conv.UserID)
+			if err != nil {
+				return
+			}
+			if strings.HasSuffix(user.Email, "@whatsapp.user") {
+				phone := strings.TrimSuffix(user.Email, "@whatsapp.user")
+				if textMsg, ok := msg.Payload["text"].(string); ok && textMsg != "" {
+					if err := c.waClient.SendMessage(phone, textMsg); err != nil {
+						log.Printf("[WA OUTBOUND] Failed to send agent message to WA: %v", err)
+					}
+				}
+			}
+		}()
+	}
 
 	// Bot handling: only for customer text messages in a bot_active conversation.
 	if senderType != models.SenderUser {
