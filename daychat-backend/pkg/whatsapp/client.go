@@ -17,8 +17,9 @@ type Client struct {
 
 // SendMessagePayload represents the request payload sent to the WA gateway.
 type SendMessagePayload struct {
-	Phone   string `json:"phone"`
-	Message string `json:"message"`
+	Phone    string `json:"phone"`
+	Message  string `json:"message,omitempty"`
+	ImageURL string `json:"imageUrl,omitempty"`
 }
 
 // NewClient creates a new WhatsApp Gateway client.
@@ -32,14 +33,20 @@ func NewClient(gatewayURL, webhookSecret string) *Client {
 
 // SendMessage posts a message request to the WhatsApp Gateway.
 func (c *Client) SendMessage(phone, message string) error {
+	return c.SendMessageMedia(phone, message, "")
+}
+
+// SendMessageMedia posts a text or image message request to the WhatsApp Gateway.
+func (c *Client) SendMessageMedia(phone, message, imageURL string) error {
 	if c.GatewayURL == "" {
 		return fmt.Errorf("whatsapp gateway url is not configured")
 	}
 
 	endpoint := c.GatewayURL + "/send-message"
 	payload := SendMessagePayload{
-		Phone:   phone,
-		Message: message,
+		Phone:    phone,
+		Message:  message,
+		ImageURL: imageURL,
 	}
 
 	bodyBytes, err := json.Marshal(payload)

@@ -1,4 +1,4 @@
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, downloadMediaMessage } = require('@whiskeysockets/baileys');
 const express = require('express');
 const qrcode = require('qrcode-terminal');
 const axios = require('axios');
@@ -100,10 +100,10 @@ app.post('/send-message', async (req, res) => {
     return res.status(401).json({ error: 'Unauthorized: Header X-Webhook-Secret tidak valid' });
   }
 
-  const { phone, message } = req.body;
+  const { phone, message, imageUrl } = req.body;
 
-  if (!phone || !message) {
-    return res.status(400).json({ error: 'phone dan message wajib diisi' });
+  if (!phone || (!message && !imageUrl)) {
+    return res.status(400).json({ error: 'phone dan (message atau imageUrl) wajib diisi' });
   }
 
   if (!sock) {
@@ -115,8 +115,19 @@ app.post('/send-message', async (req, res) => {
     if (!jid.includes('@')) {
       jid = `${phone.replace(/[^0-9]/g, '')}@s.whatsapp.net`;
     }
-    await sock.sendMessage(jid, { text: message });
-    console.log(`[WA OUTBOUND] Sukses kirim ke ${jid}: ${message}`);
+
+    if (imageUrl) {
+      let fullUrl = imageUrl;
+      if (!fullUrl.startsWith('http')) {
+        fullUrl = 'http://localhost:8080' + (imageUrl.startsWith('/') ? '' : '/') + imageUrl;
+      }
+      await sock.sendMessage(jid, { image: { url: fullUrl }, caption: message || '' });
+      console.log(`[WA OUTBOUND IMAGE] Sukses kirim gambar ke ${jid}: ${fullUrl}`);
+    } else {
+      await sock.sendMessage(jid, { text: message });
+      console.log(`[WA OUTBOUND] Sukses kirim ke ${jid}: ${message}`);
+    }
+
     return res.json({ status: 'sent', phone: jid });
   } catch (err) {
     console.error(`[WA OUTBOUND ERROR] Gagal kirim ke ${phone}:`, err.message);

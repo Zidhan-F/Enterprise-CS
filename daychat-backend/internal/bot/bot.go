@@ -25,9 +25,21 @@ const (
 	replyPrice      = "Berikut adalah informasi harga paket layanan Dayantra Business OS:\n\n• Paket Mingguan: Rp 150.000 / minggu\n• Paket Bulanan: Rp 450.000 / bulan\n• Paket Tahunan: Rp 4.500.000 / tahun (Hemat 2 bulan!)\n\nSemua paket sudah mencakup akses penuh ke fitur Customer Service Platform, integrasi Bot AI, dan Layanan Dukungan Agent. Silakan beri tahu kami jika Anda ingin mendaftar atau berlangganan."
 	replyRefund     = "Kebijakan pengembalian dana kami memungkinkan refund dalam 14 hari setelah pembelian dengan bukti transaksi yang valid."
 	replyHandoff    = "Permintaan Anda sedang diproses. Kami sedang menghubungkan Anda dengan Agen Customer Service Dayantra. Mohon menunggu sebentar."
+	replyCSATSurvey = "Terima kasih telah menghubungi layanan pelanggan Dayantra.\n\nBagaimana tingkat kepuasan Anda terhadap pelayanan Agen CS kami hari ini?\n\nSilakan balas dengan angka 1 sampai 5:\n5. Sangat Puas\n4. Puas\n3. Cukup\n2. Kurang Puas\n1. Sangat Tidak Puas\n\nTanggapan Anda sangat berharga bagi kami."
+	replyCSATThanks = "Terima kasih atas penilaian dan masukan yang Anda berikan. Semoga hari Anda menyenangkan."
 	replyNoMatch    = "Mohon maaf, kami belum sepenuhnya memahami pertanyaan Anda. Bisakah Anda menjelaskan lebih detail?"
 	replyNoMatchAlt = "Mohon maaf, kami masih belum menemukan jawaban yang tepat. Kami akan menghubungkan Anda dengan agen kami."
 )
+
+// CSATSurveyText returns the WhatsApp CSAT survey text prompt.
+func CSATSurveyText() string {
+	return replyCSATSurvey
+}
+
+// CSATThanksText returns the thank you response text for submitting CSAT rating.
+func CSATThanksText() string {
+	return replyCSATThanks
+}
 
 // handoffKeywords trigger an immediate handoff when present in user text.
 var handoffKeywords = []string{"agen", "agent", "manusia", "human", "cs"}

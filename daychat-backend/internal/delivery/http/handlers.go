@@ -299,6 +299,20 @@ func (h *Handler) handleResolveConversation(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+
+	// Trigger CSAT Survey via WhatsApp if customer is a WhatsApp user
+	if h.waClient != nil {
+		go func() {
+			user, err := h.store.GetUser(conv.UserID)
+			if err == nil && strings.HasSuffix(user.Email, "@whatsapp.user") {
+				phone := strings.TrimSuffix(user.Email, "@whatsapp.user")
+				if err := h.waClient.SendMessage(phone, bot.CSATSurveyText()); err != nil {
+					log.Printf("[WA CSAT] Failed to send CSAT survey to %s: %v", phone, err)
+				}
+			}
+		}()
+	}
+
 	writeJSON(w, http.StatusOK, conv)
 }
 
@@ -613,9 +627,10 @@ func (h *Handler) handleListModels(w http.ResponseWriter, r *http.Request) {
 }
 
 type waWebhookPayload struct {
-	Phone   string `json:"phone"`
-	Name    string `json:"name"`
-	Message string `json:"message"`
+	Phone    string `json:"phone"`
+	Name     string `json:"name"`
+	Message  string `json:"message"`
+	ImageURL string `json:"imageUrl,omitempty"`
 }
 
 func (h *Handler) handleWAWebhook(w http.ResponseWriter, r *http.Request) {
@@ -641,7 +656,8 @@ func (h *Handler) handleWAWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	messageText := strings.TrimSpace(payload.Message)
-	if messageText == "" {
+	imageURL := strings.TrimSpace(payload.ImageURL)
+	if messageText == "" && imageURL == "" {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "empty_message_ignored"})
 		return
 	}
@@ -681,13 +697,72 @@ func (h *Handler) handleWAWebhook(w http.ResponseWriter, r *http.Request) {
 		conv = c
 	}
 
-	// 3. Persist incoming WhatsApp message from user
+	// 3. Check for CSAT Rating response when conversation is Resolved
+	if conv.Status == models.StatusResolved {
+		rating := 0
+		switch messageText {
+		case "1":
+			rating = 1
+		case "2":
+			rating = 2
+		case "3":
+			rating = 3
+		case "4":
+			rating = 4
+		case "5":
+			rating = 5
+		}
+
+		if rating > 0 {
+			_, _ = h.store.SubmitCSAT(conv.ID, rating, messageText)
+
+			// Persist CSAT thanks message
+			thanksMsg, _ := h.store.AddMessage(models.Message{
+				ConversationID: conv.ID,
+				SenderType:     models.SenderBot,
+				SenderID:       "bot",
+				MessageType:    models.MessageText,
+				Payload:        map[string]interface{}{"text": bot.CSATThanksText()},
+			})
+
+			// Broadcast CSAT update to WebSocket
+			if h.hub != nil {
+				h.hub.Broadcast(conv.ID, models.WSMessage{
+					Type:           models.WSTypeCSAT,
+					ConversationID: conv.ID,
+					Payload:        mustJSON(map[string]interface{}{"rating": rating, "message": thanksMsg}),
+				})
+			}
+
+			// Send CSAT thanks response via WhatsApp
+			if h.waClient != nil {
+				go func() {
+					_ = h.waClient.SendMessage(phone, bot.CSATThanksText())
+				}()
+			}
+			writeJSON(w, http.StatusOK, map[string]interface{}{
+				"status":         "csat_handled",
+				"conversationId": conv.ID,
+				"rating":         rating,
+			})
+			return
+		}
+	}
+
+	// 4. Persist incoming WhatsApp message from user (Text or Image)
+	msgType := models.MessageText
+	msgPayload := map[string]interface{}{"text": messageText}
+	if imageURL != "" {
+		msgType = models.MessageImage
+		msgPayload["url"] = imageURL
+	}
+
 	userMsg, err := h.store.AddMessage(models.Message{
 		ConversationID: conv.ID,
 		SenderType:     models.SenderUser,
 		SenderID:       user.ID,
-		MessageType:    models.MessageText,
-		Payload:        map[string]interface{}{"text": messageText},
+		MessageType:    msgType,
+		Payload:        msgPayload,
 	})
 	if err != nil {
 		log.Printf("[WA WEBHOOK] Failed to add user message: %v", err)

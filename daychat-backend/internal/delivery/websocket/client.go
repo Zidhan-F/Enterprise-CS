@@ -288,8 +288,10 @@ func (c *Client) handleMessage(frame models.WSMessage) {
 			}
 			if strings.HasSuffix(user.Email, "@whatsapp.user") {
 				phone := strings.TrimSuffix(user.Email, "@whatsapp.user")
-				if textMsg, ok := msg.Payload["text"].(string); ok && textMsg != "" {
-					if err := c.waClient.SendMessage(phone, textMsg); err != nil {
+				textMsg, _ := msg.Payload["text"].(string)
+				imageURL, _ := msg.Payload["url"].(string)
+				if textMsg != "" || imageURL != "" {
+					if err := c.waClient.SendMessageMedia(phone, textMsg, imageURL); err != nil {
 						log.Printf("[WA OUTBOUND] Failed to send agent message to WA: %v", err)
 					}
 				}
