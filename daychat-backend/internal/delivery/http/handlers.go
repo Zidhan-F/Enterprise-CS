@@ -707,8 +707,8 @@ func (h *Handler) handleWAWebhook(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	// 4. Bot Handling vs Human Agent Handling
-	if conv.Status == models.StatusBotActive || conv.Status == models.StatusQueued {
+	// 4. Bot Handling vs Human Agent Handling (Bot ONLY responds when status is bot_active)
+	if conv.Status == models.StatusBotActive {
 		reply := bot.ProcessWAMenu(messageText)
 
 		if reply.Handoff {
